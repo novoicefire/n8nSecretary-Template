@@ -1,0 +1,101 @@
+{
+  "name": "Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        304
+      ],
+      "id": "err-trigger-001",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json ?? {};\nconst executionData = payload.execution ?? {};\nconst triggerData = payload.trigger ?? {};\nconst executionError = executionData.error ?? {};\nconst triggerError = triggerData.error ?? {};\n\nconst workflowName = payload.workflow?.name || 'Unknown Workflow';\nconst errorName = executionError.name || triggerError.name || 'UnknownError';\nconst errorMessage = executionError.message || triggerError.message || triggerError.cause?.message || 'Unknown Error';\nconst nodeName = executionError.node?.name || triggerError.node?.name || executionData.lastNodeExecuted || 'Unknown Node';\nconst executionId = executionData.id || 'N/A';\nconst executionUrl = executionData.url || 'N/A';\nconst mode = executionData.mode || triggerData.mode || 'unknown';\nconst rawTimestamp = executionError.timestamp || triggerError.timestamp || Date.now();\nconst parsedTimestamp = new Date(rawTimestamp);\nconst timestamp = Number.isNaN(parsedTimestamp.getTime())\n  ? new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })\n  : parsedTimestamp.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });\n\nconst lines = [\n  '?? **???????**',\n  '',\n  `**????:** ${workflowName}`,\n  `**??:** ${nodeName}`,\n  `**????:** ${errorName}`,\n  `**????:** ${errorMessage}`,\n  `**????:** ${mode}`,\n  `**Execution ID:** ${executionId}`,\n  `**Execution URL:** ${executionUrl}`,\n  `**??:** ${timestamp}`,\n];\n\nreturn [{\n  json: {\n    message: lines.join('\\n'),\n    workflowName,\n    nodeName,\n    errorName,\n    errorMessage,\n    executionId,\n    executionUrl,\n    mode,\n    timestamp,\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        304
+      ],
+      "id": "err-code-001",
+      "name": "Format Error Message"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n"
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "????"
+        },
+        "content": "={{ $json.message }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        512,
+        304
+      ],
+      "id": "err-discord-001",
+      "name": "Send Error to Discord",
+      "webhookId": "80d91fbd-cfea-4061-b1e3-fa69d62bab96",
+      "credentials": {
+        "discordBotApi": {
+          "id": "",
+          "name": "Discord Bot account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Message": {
+      "main": [
+        [
+          {
+            "node": "Send Error to Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": ""
+  },
+  "versionId": "",
+  "meta": {
+    "instanceId": ""
+  },
+  "id": "",
+  "tags": []
+}

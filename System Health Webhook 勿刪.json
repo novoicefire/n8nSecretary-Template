@@ -1,0 +1,33 @@
+{
+  "name": "System Health Webhook 勿刪",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "system-health-ping",
+        "options": {}
+      },
+      "position": [
+        272,
+        304
+      ],
+      "name": "System Health Webhook",
+      "id": "system-health-webhook",
+      "webhookId": "system-health-ping",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2
+    }
+  ],
+  "pinData": {},
+  "connections": {},
+  "active": false,
+  "settings": {
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "",
+  "meta": {
+    "instanceId": ""
+  },
+  "id": "",
+  "tags": []
+}

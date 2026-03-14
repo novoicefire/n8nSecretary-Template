@@ -1,0 +1,230 @@
+{
+  "name": "每日晨報",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 45 23 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -208,
+        208
+      ],
+      "id": "mb-trigger",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "your-email@example.com",
+          "mode": "id"
+        },
+        "limit": 30,
+        "options": {
+          "timeMin": "={{ $now.setZone('Asia/Taipei').startOf('day').toISO() }}",
+          "timeMax": "={{ $now.setZone('Asia/Taipei').endOf('day').toISO() }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.2,
+      "position": [
+        16,
+        208
+      ],
+      "id": "mb-cal",
+      "name": "Get Today Events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "task": "",
+        "returnAll": true,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.googleTasks",
+      "typeVersion": 1,
+      "position": [
+        240,
+        208
+      ],
+      "id": "mb-tasks",
+      "name": "Get Pending Tasks",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleTasksOAuth2Api": {
+          "id": "",
+          "name": "Google Tasks account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $('Get Today Events').all().map(i => i.json).filter(e => Object.keys(e).length > 0);\nconst tasks = $('Get Pending Tasks').all().map(i => i.json).filter(t => Object.keys(t).length > 0);\nconst scheduleRows = $('Read Schedule').all().map(i => i.json).filter(r => Object.keys(r).length > 0);\n\nconst now = new Date();\nconst twNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);\nconst weekdays = ['日', '一', '二', '三', '四', '五', '六'];\nconst dateStr = `${twNow.getMonth()+1}/${twNow.getDate()}`;\nconst dayName = `週${weekdays[twNow.getDay()]}`;\nconst todayWeekday = weekdays[twNow.getDay()];\n\nlet msg = `☀️ 早安！今天是 ${dateStr}（${dayName}）\\n\\n`;\n\n// 今日課表\nconst todayClasses = scheduleRows.filter(row => row['星期'] === todayWeekday);\nif (todayClasses.length > 0) {\n  msg += '📚 **今日課表**\\n';\n  for (const cls of todayClasses) {\n    const note = cls['備註'] ? ` (${cls['備註']})` : '';\n    const loc  = cls['教室'] ? ` @ ${cls['教室']}` : '';\n    msg += `• ${cls['開始時間']}-${cls['結束時間']}  ${cls['課程名稱']}${loc}${note}\\n`;\n  }\n  msg += '\\n';\n}\n\n// 行程\nif (events.length > 0) {\n  msg += '📅 **其他行程**\\n';\n  const sorted = events.sort((a, b) => {\n    const ta = a.start?.dateTime || a.start?.date || '';\n    const tb = b.start?.dateTime || b.start?.date || '';\n    return ta.localeCompare(tb);\n  });\n  for (const e of sorted) {\n    const start = e.start?.dateTime;\n    const end   = e.end?.dateTime;\n    const title = e.summary || '(無標題)';\n    if (start) {\n      const sTime = start.slice(11, 16);\n      const eTime = end ? end.slice(11, 16) : '';\n      const loc   = e.location ? ` @ ${e.location}` : '';\n      msg += `• ${sTime}-${eTime}  ${title}${loc}\\n`;\n    } else {\n      msg += `• 全天  ${title}\\n`;\n    }\n  }\n} else if (todayClasses.length === 0) {\n  msg += '📅 今天沒有行程，可以專心處理待辦事項！\\n';\n}\nmsg += '\\n';\n\n// 空檔建議\nconst timeToMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };\nlet blocks = [];\nfor (const cls of todayClasses) {\n  blocks.push({ start: timeToMin(cls['開始時間']), end: timeToMin(cls['結束時間']) });\n}\nfor (const e of events) {\n  if (e.start?.dateTime) {\n    blocks.push({\n      start: timeToMin(e.start.dateTime.slice(11, 16)),\n      end:   timeToMin((e.end?.dateTime || e.start.dateTime).slice(11, 16))\n    });\n  }\n}\nif (blocks.length > 0) {\n  blocks.sort((a, b) => a.start - b.start);\n  const gaps = [];\n  let prevEnd = 8 * 60;\n  for (const b of blocks) {\n    if (b.start - prevEnd >= 120) gaps.push({ start: prevEnd, end: b.start, duration: b.start - prevEnd });\n    prevEnd = Math.max(prevEnd, b.end);\n  }\n  if (22 * 60 - prevEnd >= 120) gaps.push({ start: prevEnd, end: 22 * 60, duration: 22 * 60 - prevEnd });\n  if (gaps.length > 0) {\n    const minToTime = (m) => `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;\n    msg += '💡 **空檔建議**\\n';\n    for (const g of gaps) {\n      msg += `• ${minToTime(g.start)}-${minToTime(g.end)}（${(g.duration/60).toFixed(1)} 小時空檔）\\n`;\n    }\n    msg += '\\n';\n  }\n}\n\n// 待辦\nconst today          = twNow.toISOString().slice(0, 10);\nconst threeDaysLater = new Date(twNow.getTime() + 3*24*60*60*1000).toISOString().slice(0, 10);\nconst dueTodayTasks  = tasks.filter(t => t.due && t.due.slice(0,10) === today);\nconst upcomingTasks  = tasks.filter(t => t.due && t.due.slice(0,10) > today && t.due.slice(0,10) <= threeDaysLater);\nconst otherTasks     = tasks.filter(t => !t.due || t.due.slice(0,10) > threeDaysLater);\n\nif (dueTodayTasks.length > 0) {\n  msg += '📋 **今日截止**\\n';\n  for (const t of dueTodayTasks) msg += `• ${t.title}\\n`;\n  msg += '\\n';\n}\nif (upcomingTasks.length > 0) {\n  msg += '⚠️ **3 天內截止**\\n';\n  for (const t of upcomingTasks) {\n    const dueDate = t.due ? t.due.slice(5,10).replace('-','/') : '';\n    msg += `• ${t.title}（${dueDate}）\\n`;\n  }\n  msg += '\\n';\n}\nif (otherTasks.length > 0) msg += `📝 **其他待辦** (${otherTasks.length} 項)\\n`;\n\nmsg += `\\n今天共 ${todayClasses.length} 堂課、${events.length} 個行程、${dueTodayTasks.length} 個截止任務。祝你有個順利的一天！`;\nreturn [{ json: { message: msg } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        208
+      ],
+      "id": "mb-merge",
+      "name": "Build Morning Report"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n"
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "行程提醒"
+        },
+        "content": "={{ $json.message }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        912,
+        208
+      ],
+      "id": "mb-discord",
+      "name": "Send Morning Report",
+      "webhookId": "ec2a8667-3643-478f-8982-68dd1ce27038",
+      "credentials": {
+        "discordBotApi": {
+          "id": "",
+          "name": "Discord Bot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n 秘書系統",
+          "cachedResultUrl": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1543032951,
+          "mode": "list",
+          "cachedResultName": "每週課表",
+          "cachedResultUrl": ""
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        464,
+        208
+      ],
+      "id": "590b9629-76d8-48b2-9b28-4bf00d7650ad",
+      "name": "Read Schedule",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Today Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Today Events": {
+      "main": [
+        [
+          {
+            "node": "Get Pending Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending Tasks": {
+      "main": [
+        [
+          {
+            "node": "Read Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Morning Report": {
+      "main": [
+        [
+          {
+            "node": "Send Morning Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Schedule": {
+      "main": [
+        [
+          {
+            "node": "Build Morning Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "",
+  "meta": {
+    "instanceId": ""
+  },
+  "id": "",
+  "tags": []
+}

@@ -1,0 +1,190 @@
+{
+  "name": "截止日期追蹤",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 4,12 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -208,
+        208
+      ],
+      "id": "dt-trigger",
+      "name": "Twice Daily"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "task": "",
+        "returnAll": true,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.googleTasks",
+      "typeVersion": 1,
+      "position": [
+        16,
+        208
+      ],
+      "id": "dt-tasks",
+      "name": "Get All Tasks",
+      "alwaysOutputData": false,
+      "credentials": {
+        "googleTasksOAuth2Api": {
+          "id": "",
+          "name": "Google Tasks account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const tasks = $input.all().map(i => i.json);\nconst now = new Date();\nconst twNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);\nconst today = twNow.toISOString().slice(0, 10);\n\nconst tomorrow = new Date(twNow);\ntomorrow.setDate(twNow.getDate() + 1);\nconst tomorrowStr = tomorrow.toISOString().slice(0, 10);\n\nconst threeDays = new Date(twNow);\nthreeDays.setDate(twNow.getDate() + 3);\nconst threeDaysStr = threeDays.toISOString().slice(0, 10);\n\nconst urgentTasks = [];\nconst tomorrowTasks = [];\nconst soonTasks = [];\n\nfor (const t of tasks) {\n  if (!t.due) continue;\n  const dueDate = t.due.slice(0, 10);\n\n  if (dueDate <= today) {\n    urgentTasks.push({ title: t.title, due: dueDate, overdue: dueDate < today });\n  } else if (dueDate === tomorrowStr) {\n    tomorrowTasks.push({ title: t.title, due: dueDate });\n  } else if (dueDate <= threeDaysStr) {\n    soonTasks.push({ title: t.title, due: dueDate });\n  }\n}\n\nif (urgentTasks.length === 0 && tomorrowTasks.length === 0 && soonTasks.length === 0) {\n  return [{ json: { skip: true } }];\n}\n\nlet msg = `⚠️ **截止提醒**\\n\\n`;\n\nif (urgentTasks.length > 0) {\n  msg += `🔴 **今天截止 / 已過期**\\n`;\n  for (const t of urgentTasks) {\n    const label = t.overdue ? '(已過期!)' : '(今天)';\n    msg += `• ${t.title} ${label}\\n`;\n  }\n  msg += '\\n';\n}\n\nif (tomorrowTasks.length > 0) {\n  msg += `🟠 **明天截止**\\n`;\n  for (const t of tomorrowTasks) {\n    msg += `• ${t.title}\\n`;\n  }\n  msg += '\\n';\n}\n\nif (soonTasks.length > 0) {\n  msg += `🟡 **2-3 天內截止**\\n`;\n  for (const t of soonTasks) {\n    const dueDisplay = t.due.slice(5).replace('-', '/');\n    msg += `• ${t.title}（${dueDisplay}）\\n`;\n  }\n}\n\nreturn [{ json: { message: msg, skip: false } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        208
+      ],
+      "id": "dt-analyze",
+      "name": "Analyze Deadlines",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dt-if-cond",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEqual"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        464,
+        208
+      ],
+      "id": "dt-if",
+      "name": "Has Deadlines?"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n"
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "行程提醒"
+        },
+        "content": "={{ $json.message }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        688,
+        208
+      ],
+      "id": "dt-discord",
+      "name": "Send Deadline Alert",
+      "webhookId": "54df6d3f-a6c8-4649-a380-48f79241b8d8",
+      "credentials": {
+        "discordBotApi": {
+          "id": "",
+          "name": "Discord Bot account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Twice Daily": {
+      "main": [
+        [
+          {
+            "node": "Get All Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Tasks": {
+      "main": [
+        [
+          {
+            "node": "Analyze Deadlines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Deadlines": {
+      "main": [
+        [
+          {
+            "node": "Has Deadlines?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Deadlines?": {
+      "main": [
+        [
+          {
+            "node": "Send Deadline Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "",
+  "meta": {
+    "instanceId": ""
+  },
+  "id": "",
+  "tags": []
+}

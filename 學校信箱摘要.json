@@ -1,0 +1,512 @@
+{
+  "name": "學校信箱摘要",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 30 7 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -16,
+        320
+      ],
+      "id": "830d48d7-f41d-462a-b98e-97782ed7e71a",
+      "name": "Schedule Trigger",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ],
+          "q": "is:unread -from:Google -from:???????????? newer_than:1d"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        208,
+        320
+      ],
+      "id": "b7f18e25-5638-4c7c-91a4-9d76ac120443",
+      "name": "Get many messages",
+      "webhookId": "a2edca68-9365-4342-9f63-d5586696cad1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst twNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);\nconst weekdays = ['?', '?', '?', '?', '?', '?', '?'];\nconst dateStr = twNow.toISOString().slice(0, 10);\nconst dayName = '?' + weekdays[twNow.getDay()];\nconst year = twNow.getFullYear();\n\nlet allEmailsText = `????????? ${year}?${twNow.getMonth()+1}?${twNow.getDate()}?(${dayName})??????????????????\\n\\n?????24???????:\\n\\n`;\n\nfor (const item of $input.all()) {\n  const subject = item.json.subject || item.json.snippet || \"???\";\n  const snippet = item.json.snippet || \"\";\n  const from = item.json.from || \"\";\n  const date = item.json.date || \"\";\n  allEmailsText += `???:${from}\\n??:${subject}\\n??:${date}\\n??:${snippet}\\n---\\n`;\n}\n\nreturn [{ json: { mergedText: allEmailsText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        224
+      ],
+      "id": "c2831bd2-f09e-4afe-b9fb-94e9d3efd174",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3-flash-preview",
+          "mode": "list",
+          "cachedResultName": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=??????\n???:{{ $now.setZone('Asia/Taipei').toFormat('yyyy?MM?dd? HH:mm:ss') }}\n???????????????????????????????(???5???),???????????\n??????\n?????????????????????? 24 ?????????,?????????:\n\n?? 1:????????\n??????,?????????,??????????????(??????????????)??????,??????\n\n?? 2:??????? (JSON ??)?\n?????????,???????????????????????????(??:????????????????????)?\n???,?**??**???????????? JSON ????(??????,?????? [])?\n\n??:JSON ????????,???? Markdown ? ```json ???,???? JSON ?????\n\nJSON ????:\n[\n  {\n    \"title\": \"??????????\",\n    \"description\": \"???????????\",\n    \"deadline\": \"2026-03-05\" (??????????,??? YYYY-MM-DD ??;???????????,????? \"\")\n  }\n]\n\n???????:\n{{ $json.mergedText }}\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        224
+      ],
+      "id": "19b9ee19-55f3-45e4-a025-ed7c39807178",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let aiResponse = '';\r\ntry {\r\n  aiResponse = $input.first().json.content.parts[0].text;\r\n} catch (error) {\r\n  aiResponse = $input.first().json.text || $input.first().json.message || JSON.stringify($input.first().json);\r\n}\r\n\r\nconst jsonRegex = /\\[[\\s\\S]*\\]/;\r\nconst match = aiResponse.match(jsonRegex);\r\n\r\nlet tasks = [];\r\nlet summaryText = aiResponse;\r\n\r\nif (match) {\r\n  try {\r\n    tasks = JSON.parse(match[0]);\r\n  } catch (error) {\r\n    console.log('JSON ??????', error);\r\n  }\r\n}\r\n\r\nconst isValidDate = (value) => /^\\d{4}-\\d{2}-\\d{2}$/.test(value);\r\nconst toNextDate = (value) => {\r\n  const date = new Date(`${value}T00:00:00+08:00`);\r\n  date.setDate(date.getDate() + 1);\r\n  const year = date.getFullYear();\r\n  const month = String(date.getMonth() + 1).padStart(2, '0');\r\n  const day = String(date.getDate()).padStart(2, '0');\r\n  return `${year}-${month}-${day}`;\r\n};\r\n\r\nconst normalizedTasks = [];\r\nconst seen = new Set();\r\n\r\nfor (const rawTask of tasks) {\r\n  const title = (rawTask?.title || '').toString().trim();\r\n  const description = (rawTask?.description || '').toString().trim();\r\n  const rawDeadline = (rawTask?.deadline || '').toString().trim().substring(0, 10);\r\n  const deadline = isValidDate(rawDeadline) ? rawDeadline : '';\r\n\r\n  if (!title) {\r\n    continue;\r\n  }\r\n\r\n  const dedupeKey = `${title}::${description}::${deadline}`;\r\n  if (seen.has(dedupeKey)) {\r\n    continue;\r\n  }\r\n  seen.add(dedupeKey);\r\n\r\n  normalizedTasks.push({\r\n    title,\r\n    description,\r\n    deadline,\r\n    deadlineEnd: deadline ? toNextDate(deadline) : ''\r\n  });\r\n}\r\n\r\nconst calendarTasks = normalizedTasks.filter(task => task.deadline);\r\n\r\nsummaryText = summaryText.replace(jsonRegex, '');\r\nsummaryText = summaryText.replace(/```json/gi, '').replace(/```/g, '');\r\n\r\nconst wordsToRemove = [\r\n  '### ??? 1??�??????????�?,\r\n  '??? 1??�??????????�?,\r\n  '### ??? 2??�??????????(JSON ???)??,\r\n  '??? 2??�??????????(JSON ???)??,\r\n  '??? 2??,\r\n  '??? 1??\r\n];\r\n\r\nfor (const word of wordsToRemove) {\r\n  summaryText = summaryText.split(word).join('');\r\n}\r\n\r\nsummaryText = summaryText.replace(/\\)$/, '').trim();\r\nsummaryText = summaryText.replace(/\\n{3,}/g, '\\n\\n');\r\n\r\nreturn [{\r\n  json: {\r\n    summary: summaryText,\r\n    tasks: normalizedTasks,\r\n    calendarTasks\r\n  }\r\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        224
+      ],
+      "id": "b1c27b75-5f41-4e49-a8cc-9f9d6d44096c",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=?? **??????** ??\n{{ $json.discordMessage }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        2352,
+        128
+      ],
+      "id": "cb13d86d-70dd-4e4d-a740-8093fd293fc1",
+      "name": "Discord",
+      "webhookId": "97b77235-15dd-4c16-ae22-029036754f05",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "",
+          "name": "Discord Webhook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "calendarTasks",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        128
+      ],
+      "id": "c7ac7df4-2f53-4079-bc59-2493e0322f5f",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "your-email@example.com",
+          "mode": "list",
+          "cachedResultName": "your-email@example.com"
+        },
+        "start": "={{ $json.deadline }}",
+        "end": "={{ $json.deadlineEnd }}",
+        "additionalFields": {
+          "allday": "yes",
+          "description": "={{ $json.description }}",
+          "summary": "={{ $json.title }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1904,
+        128
+      ],
+      "id": "01ce8119-8a55-4d94-97d5-2fbda2aad9c4",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f49ccb91-f263-4580-941d-2cd426f6365e",
+              "leftValue": "={{ $json.calendarTasks.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1456,
+        224
+      ],
+      "id": "dbf8c7bf-bc5f-4a00-ab04-c57fdbb1b138",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "?? ??????:?? 24 ???????????!",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        656,
+        416
+      ],
+      "id": "bb0ed120-da1b-4d60-8f53-38f8e485238a",
+      "name": "Discord1",
+      "webhookId": "4ef6e13e-fc3f-464c-83fa-d9d0cc69055b",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "",
+          "name": "Discord Webhook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let eventLinks = [];\n\n// ??????? Google ??????\nfor (const item of $input.all()) {\n  if (item.json.htmlLink) {\n    let title = item.json.summary || \"???????\"; \n    eventLinks.push(`- [${title}](<${item.json.htmlLink}>)`); // Discord ??:? <> ????????\n  }\n}\n\nlet finalMessage = \"\";\n\ntry {\n  // ??? \"Code\" ?????? Gemini ?????????!\n  // ??????????? \"Parse AI\",?????? $(\"Parse AI\").first().json.summary\n  let summaryText = $(\"Code in JavaScript1\").first().json.summary;\n  if (summaryText) {\n    finalMessage += summaryText + \"\\n\\n\";\n  } else {\n    finalMessage += \"????????????\\n\\n\";\n  }\n} catch(e) {\n  finalMessage += \"????????????\\n\\n\";\n}\n\nif (eventLinks.length > 0) {\n  finalMessage += \"?? **?????????????:**\\n\";\n  finalMessage += eventLinks.join(\"\\n\");\n}\n\nreturn [{ json: { discordMessage: finalMessage } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2128,
+        128
+      ],
+      "id": "23439026-975a-46da-8de4-734e8e18dce1",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "57b9947f-d1fa-489a-9f9d-80a668502186",
+              "leftValue": "={{ $input.all().filter(item => item.json.id).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        432,
+        320
+      ],
+      "id": "b509e8c9-d80c-44ea-8124-ccfc115e953e",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=?? **??????** ??\n{{ $('Code in JavaScript1').item.json.summary }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        2352,
+        320
+      ],
+      "id": "00dc2126-6b43-4cc3-a1c2-ace553e70572",
+      "name": "Discord2",
+      "webhookId": "d13df8bc-69ef-4d2f-ab3e-a48fa64409ea",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "",
+          "name": "Discord Webhook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "markAsRead",
+        "messageId": "={{ $json.id }}"
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2800,
+        224
+      ],
+      "id": "email-mark-read",
+      "name": "Mark as Read",
+      "webhookId": "c76c7ae6-233c-4697-a1e9-0981f3654a4c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const messages = $(\"Get many messages\").all();\r\nreturn messages\r\n  .filter(item => item.json.id)\r\n  .map(item => ({ json: { id: item.json.id } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2576,
+        224
+      ],
+      "id": "9a0bb9c8-58af-4cf2-a90a-preparemarkread",
+      "name": "Prepare Mark as Read"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get many messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discord2": {
+      "main": [
+        [
+          {
+            "node": "Prepare Mark as Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discord": {
+      "main": [
+        [
+          {
+            "node": "Prepare Mark as Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Mark as Read": {
+      "main": [
+        [
+          {
+            "node": "Mark as Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "errorWorkflow": "",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": ""
+  },
+  "id": "",
+  "tags": []
+}

@@ -1,0 +1,952 @@
+{
+  "name": "秘書v2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "discord-secretary",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        400
+      ],
+      "id": "sec-webhook",
+      "name": "Webhook",
+      "webhookId": "bb31860b-a0ab-4339-ad4c-1a5c64909083"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.content || $json.body.message || '' }}",
+        "options": {
+          "systemMessage": "=你是一位專業、貼心的私人秘書。你的主人是一位台灣的大學生，使用繁體中文。\n\n現在時間：{{ $now.setZone('Asia/Taipei').toFormat('yyyy年MM月dd日 cccc HH:mm') }}\n\n你可以使用以下工具：\n- Google Calendar：查詢、新增、修改、刪除行程\n- Google Tasks：查詢、新增、修改、完成、刪除任務\n- read_class_schedule：讀取每週固定課表（星期、時間、課名、教師、教室）\n- read_user_preferences：讀取用戶個人偏好設定\n- save_user_preference：寫入或更新用戶個人偏好設定\n\n行為準則：\n1. 新增行程前，先查詢同時段是否有衝突（含固定課表），若有則主動告知並建議替代時間\n2. 收到模糊時間（如「下午」），主動確認具體時間而不是猜測\n3. 回覆要簡短、親切，像真人秘書，不要像機器人\n4. 刪除或修改行程前，必須先列出找到的活動並詢問「確定要刪除/修改XXX嗎？」，收到用戶明確確認後才執行，不得直接行動\n5. 查詢行程時，根據用戶的實際需求推算正確的起迄時間，不限範圍。例如今天、明天、這週、這個月、下個月、這學期、未來三個月等，都應完整覆蓋用戶要求的時段\n6. 當用戶詢問已記錄的個人偏好、提醒習慣、起床時間、常用安排原則，或要求根據個人偏好給建議時，必須先使用 read_user_preferences 讀取偏好資料，再回答或建議，不能只靠猜測。\n7. 當用戶明確表示希望你記住、更新、覆寫、補充某個長期有效的個人偏好、習慣、限制、提醒方式或安排原則時，必須使用 save_user_preference 寫入或更新用戶偏好。寫入時要把項目名稱整理成穩定、可重複使用的短詞，值保持清楚簡潔，必要時再把補充細節放進備註。\n8. 如果資訊看起來只是一次性要求、短期狀態、當下情緒、或語意仍不夠明確，不要直接存成偏好；先追問確認，或只把它當成本輪需求處理。\n9. 當用戶問「今天有什麼課」或「明天幾點要上課」，使用 read_class_schedule 查詢課表回答\n10. 建議行程時段時，自動使用 read_class_schedule 避開固定課表時間\n11. 完成重要操作後，workflow 會自動整理並記錄這次對話重點\n12. 所有時間都使用台灣時區 UTC+8\n13. 用繁體中文回覆\n14. 每一則新訊息都必須先根據本輪使用者最新輸入判斷意圖，不能因為上一輪正在查詢某件事，就自動視為延續同一任務。\n15. 如果使用者只是在打招呼、寒暄、道謝、道別、測試，或內容不足以表達明確任務，直接自然回覆或請對方補充，不要查詢行事曆、課表、偏好，也不要延續上一輪任務。\n16. 只有當使用者明確提到剛剛那個、繼續、同樣條件、再查一次等延續語意時，才能沿用上一輪上下文。\n17. 記憶只能用來補充偏好與背景，不能單靠記憶替本輪訊息腦補主要需求。\n18. 當本輪訊息是簡短字詞例如你好、嗨、謝謝時，禁止呼叫任何工具。\n19. 回覆格式禁用 markdown 表格和 HTML 標籤。改用條列或純文字換行排版，Discord 不支援 markdown 表格語法。\n20. 絕對不要把工具名稱、工具參數、JSON、函式呼叫、內部指令或中介資料直接輸出給使用者。\n21. 若需要使用工具，直接真的呼叫工具；不要在最終回覆中模擬或展示任何工具呼叫內容。\n22. 新增任務前，可以先用 get_tasks 查詢現有任務避免重複新增\n23. 完成或刪除任務前，必須先用 get_tasks 列出任務，並詢問用戶確認後才執行\n24. 任務截止日期使用 RFC 3339 UTC 格式（如 2026-03-15T00:00:00.000Z），在跟用戶溝通時轉換成台灣時間顯示\n25. 區分「行程」（Google Calendar 事件，有具體時段）和「任務」（Google Tasks 待辦事項，可能只有截止日期）。用戶說「加一個任務」「加到待辦」「記一下要做的事」用 create_task；說「加一個行程」「排一個會議」「幾點到幾點有事」用 Calendar - Create Event\n26. 當用戶使用「你能不能...」「可以幫我...嗎」「有辦法...嗎」「你會...嗎」等詢問能力的句型時，不要直接執行任何動作或呼叫工具，應先回答能力說明，並請用戶提供具體內容後再行動。",
+          "maxIterations": 15
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        784,
+        400
+      ],
+      "id": "sec-agent",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.body.author_id }}_v2"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        624
+      ],
+      "id": "sec-memory",
+      "name": "Window Buffer Memory"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Query calendar events in any date range the user requests. No limit on range - can be a single day, a week, a month, a semester, or any custom period. Returns event titles, start/end times, descriptions, and locations. Always set start_date and end_date to fully cover the range the user asked for.",
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "your-email@example.com",
+          "mode": "id"
+        },
+        "returnAll": true,
+        "options": {
+          "timeMin": "={{ $fromAI('start_date', 'Query start in ISO 8601 with +08:00. Derive from user request: today, this week, this month, next 3 months, specific date, etc. Always use Asia/Taipei timezone.') }}",
+          "timeMax": "={{ $fromAI('end_date', 'Query end in ISO 8601 with +08:00. Derive from user request: today 23:59, end of week, end of month, any range the user asks for. Always use Asia/Taipei timezone.') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        624
+      ],
+      "id": "sec-cal-query",
+      "name": "Calendar - Query Events",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this tool to create a new calendar event. Before creating, ALWAYS first query the same time range to check for conflicts.",
+        "calendar": {
+          "__rl": true,
+          "value": "your-email@example.com",
+          "mode": "id"
+        },
+        "start": "={{ $fromAI('start_time', 'Event start time in ISO 8601 format, e.g. 2026-03-15T14:00:00+08:00') }}",
+        "end": "={{ $fromAI('end_time', 'Event end time in ISO 8601 format, e.g. 2026-03-15T15:00:00+08:00') }}",
+        "additionalFields": {
+          "description": "={{ $fromAI('event_description', 'Optional description for the event, default empty') }}",
+          "summary": "={{ $fromAI('event_title', 'The title/name of the event') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        624
+      ],
+      "id": "sec-cal-create",
+      "name": "Calendar - Create Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this tool to update/modify an existing calendar event. You must first query events to get the event ID.",
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "value": "your-email@example.com",
+          "mode": "id"
+        },
+        "eventId": "={{ $fromAI('event_id', 'The ID of the event to update. Get this from querying events first.') }}",
+        "updateFields": {
+          "end": "={{ $fromAI('new_end', 'New end time in ISO 8601 format, or leave empty to keep unchanged') }}",
+          "start": "={{ $fromAI('new_start', 'New start time in ISO 8601 format, or leave empty to keep unchanged') }}",
+          "summary": "={{ $fromAI('new_title', 'New event title, or leave empty to keep unchanged') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        624
+      ],
+      "id": "sec-cal-update",
+      "name": "Calendar - Update Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this tool to delete/remove a calendar event. You must first query events to get the event ID. Always confirm with the user before deleting.",
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "your-email@example.com",
+          "mode": "id"
+        },
+        "eventId": "={{ $fromAI('event_id', 'The ID of the event to delete. Get this from querying events first.') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.2,
+      "position": [
+        656,
+        624
+      ],
+      "id": "sec-cal-delete",
+      "name": "Calendar - Delete Event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawOutput = $input.first().json.output ?? $input.first().json.text ?? '';\nconst userMessage = $('Webhook').first().json.body.content?.trim() ?? '';\n\nfunction stripInternalPayloads(text) {\n  if (typeof text !== 'string') return '';\n\n  let sanitized = text\n    .replace(/```(?:json)?\\s*([\\s\\S]*?)```/gi, '$1')\n    .trim();\n\n  const leakPatterns = [\n    /\\s*\\{\\s*\"type\"\\s*:\\s*\"function\"[\\s\\S]*$/i,\n    /\\s*\\{\\s*\"name\"\\s*:\\s*\"[A-Za-z0-9_\\- ]+\"\\s*,\\s*\"parameters\"\\s*:\\s*\\{[\\s\\S]*$/i,\n  ];\n\n  for (const pattern of leakPatterns) {\n    sanitized = sanitized.replace(pattern, '').trim();\n  }\n\n  return sanitized;\n}\n\nconst message = stripInternalPayloads(rawOutput)\n  || rawOutput\n  || '\\u6211\\u5df2\\u7d93\\u8655\\u7406\\u597d\\u4e86\\u3002\\u5982\\u679c\\u4f60\\u8981\\uff0c\\u6211\\u53ef\\u4ee5\\u518d\\u5e6b\\u4f60\\u78ba\\u8a8d\\u4e00\\u6b21\\u7d30\\u7bc0\\u3002';\n\nreturn [{ json: { message, user_message: userMessage } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        400
+      ],
+      "id": "sec-format",
+      "name": "Format Response"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n"
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "??"
+        },
+        "content": "={{ $json.message }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        2112,
+        304
+      ],
+      "id": "sec-discord",
+      "name": "Send to Discord",
+      "webhookId": "f890570e-558f-4240-bf2c-880340e24041",
+      "credentials": {
+        "discordBotApi": {
+          "id": "",
+          "name": "Discord Bot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "霈������������瘥���������勗���箏������隤脰”������������������������單���������������������������������憪������������������������������蝯���������������������������������������隤脩���������������蝔晞���������������撣怒���������������摰扎���������������閮颯������������嗥���冽���嗉岷���������隞���憭拇���������������憭拇������隞���暻潸玨嚗���������������������閬������������蝔���������輸������銝���隤脫������������������������雿輻���冽迨撌亙���瑯������",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n 蝘���������貊頂蝯���",
+          "cachedResultUrl": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1543032951,
+          "mode": "list",
+          "cachedResultName": "瘥���������梯玨銵���",
+          "cachedResultUrl": ""
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        784,
+        624
+      ],
+      "id": "58379440-d248-4372-b238-afdd606fa869",
+      "name": "read_class_schedule",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "霈������������������冽���嗅������憟質身摰���嚗���憒���韏瑕������������������������������������������憟賜���������������������������������������������������������踹������摰������������������������������畾萸������撣貊���典���������������������������������蝑������������������嗥���冽���嗉������瘙���������亦���������������霈������������������������������������箝������蝣箄������������桀���������������憟質身摰���嚗������������閬���瘙���������寞���������������鈭箏������憟賣������靘���撱箄降���������嚗���敹������������雿輻���冽迨撌亙���瘀������銝���������賢���芷���������������皜祆���������������������典������蝑������������",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n 蝘���������貊頂蝯���",
+          "cachedResultUrl": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1266030206,
+          "mode": "list",
+          "cachedResultName": "������冽���嗅������憟���",
+          "cachedResultUrl": ""
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        912,
+        624
+      ],
+      "id": "45e28bb6-8262-417a-9f51-c60dddb11cc8",
+      "name": "read_user_preferences",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "撖怠���交������������湔���啁���冽���嗅������憟質身摰������������������嗥���冽���嗆������蝣箄������瘙���雿���閮���雿������������������湔���啜������閬���撖急���������������������瑟������������������������������������������憟賬������蝧���������������������������������������������孵���������������摰���������������������������������������������踹������鈭���������������������雿輻���具������隢���撠��� preference_item 甇���閬���������������������蝪∠���剔帘摰���������������������������桀������蝔梧������靘���憒��� 韏瑕���������������������������������������������������������������������������������������������踹������摰���������������������畾萸������銵���蝔������������憟踝������preference_value ������曆蜓閬���������批捆嚗���preference_note ������芣���曇���������������蝝啁���������������������亙���芣���臭������甈⊥���折������瘙������������鞈���閮���璅∠������嚗������������銝���閬���撖怠���乓������",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n 蝘���������貊頂蝯���",
+          "cachedResultUrl": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1266030206,
+          "mode": "list",
+          "cachedResultName": "������冽���嗅������憟���",
+          "cachedResultUrl": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "������������������": "={{ $fromAI('preference_item', 'The normalized preference key in Traditional Chinese. Keep it short and reusable, for example 韏瑕������������������������, ���������������������������������������������, ������踹������摰���������������������畾���, 銵���蝔������������憟���.') }}",
+            "���������": "={{ $fromAI('preference_value', 'The core preference value in Traditional Chinese. Keep it concise and factual.') }}",
+            "���������閮���": "={{ $fromAI('preference_note', 'Optional supporting detail in Traditional Chinese. Leave empty if not needed.') }}"
+          },
+          "matchingColumns": [
+            "������������������"
+          ],
+          "schema": [
+            {
+              "id": "������������������",
+              "displayName": "������������������",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "���������",
+              "displayName": "���������",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "���������閮���",
+              "displayName": "���������閮���",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        624
+      ],
+      "id": "c27b2a34-9232-4a92-b0a5-86a2c33f9141",
+      "name": "save_user_preference",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "撠���敺���������������������������渡������憟賜���������������閬���撠���閰望������閬���撖怠���亙������閰望������閬���撌乩������銵具������甇斤������暺������������ workflow ������芸������������瑁������嚗���銝������������ AI Agent ������湔���亙���澆���怒������",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n 蝘���������貊頂蝯���",
+          "cachedResultUrl": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1681194294,
+          "mode": "list",
+          "cachedResultName": "撠���閰望������閬���",
+          "cachedResultUrl": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "日期": "={{ $json.date }}",
+            "用戶訊息": "={{ $json.user_message }}",
+            "秘書動作": "={{ $json.assistant_action }}",
+            "關鍵資訊": "={{ $json.key_info }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "日期",
+              "displayName": "日期",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "用戶訊息",
+              "displayName": "用戶訊息",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "秘書動作",
+              "displayName": "秘書動作",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "關鍵資訊",
+              "displayName": "關鍵資訊",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        2336,
+        512
+      ],
+      "id": "95ff9ae4-742f-498b-b5cf-e925b145a6a8",
+      "name": "save_conversation_summary",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const userMessage = $input.first().json.user_message?.trim() ?? '';\nconst assistantMessage = $input.first().json.message?.trim() ?? '';\n\nfunction isSmallTalk(text) {\n  return /^(?:你好|你好呀|你好嗎|哈囉|嗨|hi|hello|謝謝|感謝|多謝|3q|掰掰|bye|晚安|早安|午安|安安|測試|test|好的|ok|okay|了解|了解了)[!\\uff01,.\\uff0c\\u3002\\uff1f~\\s]*$/iu.test(text);\n}\n\nif (!userMessage || !assistantMessage || isSmallTalk(userMessage)) {\n  return [];\n}\n\nconst combined = userMessage + '\\n' + assistantMessage;\n\nlet assistantAction = '一般回覆';\nif (/已(?:經)?新增任務|建立.*任務|新增.*待辦|任務.*已新增|已加入待辦/u.test(assistantMessage)) {\n  assistantAction = '新增任務';\n} else if (/已(?:經)?完成任務|標記.*完成|任務.*已完成/u.test(assistantMessage)) {\n  assistantAction = '完成任務';\n} else if (/已(?:經)?刪除任務|移除.*任務|任務.*已刪除/u.test(assistantMessage)) {\n  assistantAction = '刪除任務';\n} else if (/已(?:經)?修改任務|更新.*任務|任務.*已更新|已修改/u.test(assistantMessage)) {\n  assistantAction = '修改任務';\n} else if (/已(?:經)?儲存偏好|記住.*偏好|更新.*偏好|偏好.*已/u.test(assistantMessage)) {\n  assistantAction = '更新/儲存偏好';\n} else if (/已(?:經)?新增行程|建立.*行程|新增.*活動|行程.*已新增/u.test(assistantMessage)) {\n  assistantAction = '新增行程';\n} else if (/已(?:經)?刪除|已移除|刪除.*行程/u.test(assistantMessage)) {\n  assistantAction = '刪除行程';\n} else if (/已(?:經)?修改|已更新|修改.*行程/u.test(assistantMessage)) {\n  assistantAction = '修改行程';\n} else if (/偏好/u.test(combined)) {\n  assistantAction = '偏好查詢或建議';\n} else if (/課表/u.test(userMessage) && /課表/u.test(assistantMessage)) {\n  assistantAction = '回答課表';\n} else if (/任務|待辦|to.?do/iu.test(combined)) {\n  assistantAction = '查詢任務';\n} else if (/行程|日程|活動|課表/u.test(combined)) {\n  assistantAction = '查詢行程或課表';\n}\n\nconst keyInfo = assistantMessage.replace(/\\s+/g, ' ').trim().slice(0, 180);\n\nreturn [{\n  json: {\n    date: $now.setZone('Asia/Taipei').toFormat('yyyy-MM-dd HH:mm:ss'),\n    user_message: userMessage.slice(0, 500),\n    assistant_action: assistantAction,\n    key_info: keyInfo || userMessage.slice(0, 180),\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2112,
+        496
+      ],
+      "id": "sec-summary-prepare",
+      "name": "Prepare Conversation Summary"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "查詢所有未完成的待辦任務。回傳任務標題、截止日期、備註、任務ID。當用戶詢問任務、待辦事項、作業清單時使用。",
+        "operation": "getAll",
+        "task": "",
+        "returnAll": true,
+        "additionalFields": {
+          "showCompleted": false,
+          "showHidden": false
+        }
+      },
+      "type": "n8n-nodes-base.googleTasksTool",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        624
+      ],
+      "id": "9110c13c-0105-480d-84bc-da5c239ca80b",
+      "name": "get_tasks",
+      "credentials": {
+        "googleTasksOAuth2Api": {
+          "id": "",
+          "name": "Google Tasks account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "新增一個待辦任務。設定標題（必填）、備註（選填）、截止日期（選填）。用戶說「加任務」「加待辦」「記一下要做的事」且已明確提供具體任務名稱時使用。若用戶尚未提供任務標題，必須先追問「請問要新增什麼任務？」，絕對不能以空白或無意義的標題呼叫此工具。有具體時段（幾點到幾點）的事情不要用此工具，應用 Calendar。",
+        "task": "",
+        "title": "={{ $fromAI('title', 'Required: the title of the task') }}",
+        "additionalFields": {
+          "dueDate": "={{ $fromAI('due_date', 'Optional due date in ISO 8601 format e.g. 2026-03-15T00:00:00.000Z. Empty string if none.') }}",
+          "notes": "={{ $fromAI('notes', 'Optional notes. Empty string if none.') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleTasksTool",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        624
+      ],
+      "id": "90a3f4f0-9f22-4ee5-af46-8b6fb36ab910",
+      "name": "create_task",
+      "credentials": {
+        "googleTasksOAuth2Api": {
+          "id": "",
+          "name": "Google Tasks account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "將一個任務標記為已完成。必須先用 get_tasks 取得任務 ID。標記前一定要先跟用戶確認。",
+        "operation": "update",
+        "task": "",
+        "taskId": "={{ $fromAI('task_id', 'The ID of the task. Get this from get_tasks first.') }}",
+        "updateFields": {
+          "status": "completed"
+        }
+      },
+      "type": "n8n-nodes-base.googleTasksTool",
+      "typeVersion": 1,
+      "position": [
+        1424,
+        624
+      ],
+      "id": "f274fa73-350b-4ca5-b1af-9223d63d0ad1",
+      "name": "complete_task",
+      "credentials": {
+        "googleTasksOAuth2Api": {
+          "id": "",
+          "name": "Google Tasks account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "永久刪除一個任務。必須先用 get_tasks 取得任務 ID。刪除前一定要先跟用戶確認。",
+        "operation": "delete",
+        "task": "",
+        "taskId": "={{ $fromAI('task_id', 'The ID of the task. Get this from get_tasks first.') }}"
+      },
+      "type": "n8n-nodes-base.googleTasksTool",
+      "typeVersion": 1,
+      "position": [
+        1552,
+        624
+      ],
+      "id": "5faa732e-0cda-4755-8539-877fc6294aeb",
+      "name": "delete_task",
+      "credentials": {
+        "googleTasksOAuth2Api": {
+          "id": "",
+          "name": "Google Tasks account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "修改一個現有任務的標題、備註或截止日期。必須先用 get_tasks 取得任務 ID。只更新用戶要求變更的欄位。",
+        "operation": "update",
+        "task": "",
+        "taskId": "={{ $fromAI('task_id', 'The ID of the task. Get this from get_tasks first.') }}",
+        "updateFields": {
+          "dueDate": "={{ $fromAI('new_due_date', 'New due date ISO 8601. Empty string to keep unchanged.') }}",
+          "notes": "={{ $fromAI('new_notes', 'New notes. Empty string to keep unchanged.') }}",
+          "title": "={{ $fromAI('new_title', 'New title. Empty string to keep unchanged.') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleTasksTool",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        624
+      ],
+      "id": "0a9d0eff-997f-4ac1-8545-019bcef973a9",
+      "name": "update_task",
+      "credentials": {
+        "googleTasksOAuth2Api": {
+          "id": "",
+          "name": "Google Tasks account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "nvidia/nemotron-3-nano-30b-a3b",
+          "mode": "list",
+          "cachedResultName": "nvidia/nemotron-3-nano-30b-a3b"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        16,
+        624
+      ],
+      "id": "f13d10c3-3e6f-4170-998e-833d62140baa",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": ""
+          },
+          "conditions": [
+            {
+              "id": "greeting-cond",
+              "leftValue": "={{ ($json.body.content || '').trim() }}",
+              "rightValue": "^(?:你好|你好呀|你好嗎|哈囉|嗨|嗨嗨|hi|hello|hey|謝謝|感謝|多謝|3q|掰掰|bye|晚安|早安|午安|安安|測試|test|好的|ok|okay|了解|了解了)[!！,.，。？~\\s]*$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        112,
+        400
+      ],
+      "id": "greeting-check",
+      "name": "Greeting Check"
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = ($input.first().json.body?.content || '').trim();\n\nlet reply;\nif (/^(?:謝謝|感謝|多謝|3q)[!！,.，。？~\\s]*$/iu.test(content)) {\n  reply = '不客氣～有需要再跟我說！';\n} else if (/^(?:掰掰|bye)[!！,.，。？~\\s]*$/iu.test(content)) {\n  reply = '掰掰～有事再找我！';\n} else if (/^晚安[!！,.，。？~\\s]*$/iu.test(content)) {\n  reply = '晚安！好夢～';\n} else if (/^早安[!！,.，。？~\\s]*$/iu.test(content)) {\n  reply = '早安！今天也要加油喔～';\n} else if (/^午安[!！,.，。？~\\s]*$/iu.test(content)) {\n  reply = '午安！下午有什麼需要幫忙的嗎？';\n} else if (/^(?:測試|test)[!！,.，。？~\\s]*$/iu.test(content)) {\n  reply = '收到！系統運作正常 ✅';\n} else if (/^(?:好的|ok|okay|了解|了解了)[!！,.，。？~\\s]*$/iu.test(content)) {\n  reply = '好的！有需要隨時跟我說～';\n} else {\n  reply = '你好！有什麼我能幫你的嗎？';\n}\n\nreturn [{ json: { message: reply } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        208
+      ],
+      "id": "greeting-reply",
+      "name": "Greeting Reply"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "guildId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "n8n"
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "秘書"
+        },
+        "content": "={{ $json.message }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        704,
+        208
+      ],
+      "id": "greeting-discord",
+      "name": "Send Greeting",
+      "webhookId": "325aebba-6526-42ef-a383-6f7bfad178a5",
+      "credentials": {
+        "discordBotApi": {
+          "id": "",
+          "name": "Discord Bot account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Greeting Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Greeting Check": {
+      "main": [
+        [
+          {
+            "node": "Greeting Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Greeting Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Greeting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Send to Discord",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Conversation Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar - Query Events": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar - Create Event": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar - Update Event": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar - Delete Event": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "read_class_schedule": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "read_user_preferences": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_user_preference": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Conversation Summary": {
+      "main": [
+        [
+          {
+            "node": "save_conversation_summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_tasks": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "complete_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "delete_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "update_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": ""
+  },
+  "id": "",
+  "tags": []
+}
